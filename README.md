@@ -17,7 +17,7 @@ With a beautiful F1-inspired dark neon UI, NetHawk automatically detects your ac
 
 1. Clone this repository:
 ```bash
-git clone https://github.com/NyxSYS/NetHawk.git
+git clone https://github.com/NyxSYSTEM32/NetHawk.git
 cd NetHawk
 ```
 
