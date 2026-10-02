@@ -8,44 +8,31 @@ from textual.containers import Container, Horizontal, Vertical
 from textual.widgets import Header, Footer, Static, Button, Log
 from textual.reactive import reactive
 
-def get_default_gateway():
-    try:
-        output = subprocess.check_output(["ip", "route"]).decode('utf-8')
-        for line in output.splitlines():
-            parts = line.split()
-            if parts and parts[0] == "default" and "via" in parts:
-                return parts[parts.index("via") + 1]
-    except:
-        pass
-    return "192.168.1.1"
+from app import detect_interfaces, run_ping as probe_ping, run_traceroute as trace_interface, interfaces_state, lock
 
-gateway_ip = get_default_gateway()
+
+def selected_interface():
+    interfaces = detect_interfaces()
+    return min(interfaces.values(), key=lambda item: item['metric']) if interfaces else None
+
 
 def run_ping(target):
-    try:
-        output = subprocess.check_output(["ping", "-c", "1", "-W", "1", target]).decode('utf-8')
-        match = re.search(r'time=([\d.]+)\s*ms', output)
-        if match:
-            return True, float(match.group(1))
-        return True, 0.0
-    except subprocess.CalledProcessError:
-        return False, 0.0
+    info = selected_interface()
+    if target == 'gateway':
+        if not info:
+            return False, 0.0
+        target = info['gateway']
+    return probe_ping(target, info['id'] if info else '', info['src_ip'] if info else None)
+
 
 def run_traceroute():
-    try:
-        output = subprocess.check_output(["tracepath", "-m", "15", "8.8.8.8"], stderr=subprocess.STDOUT).decode('utf-8')
-        lines = output.split('\n')
-        last_hop = "Unknown"
-        for line in lines:
-            if "no reply" in line or "Too many hops" in line or "Resume" in line or "pmtu" in line.lower():
-                continue
-            if line.strip():
-                parts = line.strip().split(':')
-                if len(parts) > 1:
-                    last_hop = parts[1].split()[0].strip()
-        return last_hop
-    except Exception as e:
-        return str(e)
+    info = selected_interface()
+    if not info:
+        return 'No active adapter'
+    with lock:
+        interfaces_state[info['id']] = info
+    return trace_interface(info['id'])
+
 
 class NetHawkApp(App):
     CSS = """
@@ -142,7 +129,7 @@ class NetHawkApp(App):
     def monitor_network(self) -> None:
         def do_ping():
             glob_ok, glob_lat = run_ping("8.8.8.8")
-            gw_ok, gw_lat = run_ping(gateway_ip)
+            gw_ok, gw_lat = run_ping('gateway')
             self.call_from_thread(self.update_ui, glob_ok, glob_lat, gw_ok, gw_lat)
         threading.Thread(target=do_ping).start()
 

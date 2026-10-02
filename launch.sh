@@ -1,4 +1,4 @@
 #!/bin/bash
-cd /home/nyxsys/.gemini/antigravity/scratch/nethawk
+cd "$(dirname "$0")"
 source venv/bin/activate
 python3 desktop_app.py

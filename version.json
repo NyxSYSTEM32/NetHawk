@@ -1,4 +1,1 @@
-{
-    "version": "2.0.0",
-    "release_notes": "NetHawk Multi-WAN Edition with F1 Themes and Logging."
-}
+{"version":"2.0.10","release_notes":"Remove legacy light window frame on Windows 10, use smaller fallback corners and native Windows 11 corner preference."}

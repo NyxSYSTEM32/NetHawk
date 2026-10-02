@@ -1,62 +1,32 @@
-# NetHawk 2.0 🦅
+# NetHawk for Windows — 2.0.10
 
-NetHawk is an advanced, real-time multi-interface network monitoring tool designed for seamless internet tracking, especially useful during power outages and ISP switching. 
+Run `start.bat` from this folder. It launches `dist/NetHawk-2.0.10/NetHawk.exe`.
+Keep the complete executable folder and its `_internal` directory together.
+The portable archive is `NetHawk-Windows-2.0.10.zip`.
 
-With a beautiful F1-inspired dark neon UI, NetHawk automatically detects your active network interfaces (like Ethernet, Wi-Fi, or tethered USB phones), pings them to check for connectivity and latency, and logs every single outage.
+Settings includes Liquid Glass (0-100%), four color themes, JSON/TXT log export,
+JSON log import with merging, and GitHub update checks/download links.
+At 100% glass the background has smooth animated light; Off stops it.
+Network state colors remain green/red regardless of accent theme.
 
-## ✨ Features
+Logs and preferences are stored in `%LOCALAPPDATA%/NetHawk`.
+Speedtest results and current stage are shown in each adapter card.
+The desktop window is 650x750 and uses an automatically allocated localhost port.
 
-- 🔌 **Dynamic Interface Discovery:** Automatically detects when you plug in a new internet source (like a USB-tethered phone) or unplug one.
-- ⚡ **Real-Time Latency Graphs:** Beautiful Chart.js integration showing live ping to the global internet (8.8.8.8).
-- 📝 **Outage Logging:** Automatically detects when the internet drops and records the exact start time, end time, duration, and the last hop before the signal died. Logs are saved persistently.
-- 🏎️ **F1-Inspired Theme:** A sleek, premium dark mode using Ferrari red and Neon green accents. (Light mode also available).
-- 🚀 **Speedtest:** Built-in one-click speedtest to check your current provider's bandwidth.
-- 🛰️ **OTA Updates:** Built-in Over-The-Air update system to seamlessly fetch and install new versions from GitHub.
+See README-Windows.md for building and VERIFICATION.md for validation results.
+Windows release installation is currently manual; the local builds have not been
+published to GitHub. Earlier builds are retained under dist.
 
-## 🛠️ Installation
+The desktop is frameless. Use the integrated top-right buttons to minimize, maximize/restore or close. Drag the logo or status area to move the window; double-click the logo to maximize/restore. Window controls are hidden in ordinary browser mode.
 
-1. Clone this repository:
-```bash
-git clone https://github.com/NyxSYSTEM32/NetHawk.git
-cd NetHawk
-```
+The dashboard fits the viewport without page scrolling. Adapter lists, outage history and Settings scroll independently when needed.
 
-2. Create a virtual environment and install dependencies:
-```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-```
+Settings > Appearance > Background selects Static, Aurora or Waves. Motion follows Liquid Glass intensity and respects reduced-motion preferences.
 
-## 🚀 Usage
+Navigation now contains Overview and Settings. Dashboard entrance/exit, Settings entrance/exit and button feedback are animated. Escape closes Settings; Alt+F4 requests the animated application exit. Reduced motion disables these animations.
 
-NetHawk comes with three ways to run:
+Diagnostics on each adapter card tests router ICMP, three external IPv4 addresses (ICMP and TCP/443), configured IPv4 DNS via UDP/53, and a selected route (Google/Cloudflare/Quad9). Three probes per hop, at most 24 hops; one active run per app. Reports are kept in memory until exit (20 recent reports), exportable as TXT. Silent hops are unknown, not proven failed links. Physical backbone, IP ownership, IPv6 and application routes are not identified. Public DNS comparison is clearly labeled when adapter IPv4 DNS is unavailable.
 
-1. **Desktop App (Recommended)**
-Runs as a standalone desktop window using `pywebview`.
-```bash
-python3 desktop_app.py
-```
+The native frameless window has a rounded contour (8 logical pixels on Windows 10), including Windows 10. It updates at resize/restoration and uses square corners when maximized.
 
-2. **Web Server**
-Runs the Flask server only. You can view the dashboard in your regular browser at `http://localhost:5000`.
-```bash
-python3 app.py
-```
-
-3. **Terminal UI (TUI)**
-For servers or terminal lovers, runs a text-based monitoring dashboard using `rich`.
-```bash
-python3 tui_app.py
-```
-
-## 📦 Setting up OTA Updates
-
-To make OTA updates work for your fork:
-1. Upload this code to your own public GitHub repository.
-2. Edit `app.py` and change the `GITHUB_USER` and `GITHUB_REPO` variables to match your repository.
-3. When you release a new update, simply update the version number in `version.json` and push to GitHub. NetHawk clients will detect it and update automatically!
-
-## 📜 License
-
-MIT License.
+Windows 10 legacy extended frame/shadow is disabled to avoid light edge artifacts. Its 8px corner fallback is a pixel region, without compositor antialiasing. On Windows 11 the region is cleared and native DWM rounding is requested instead; actual appearance depends on system support. Unchanged size/mode avoids repeated region redraws.

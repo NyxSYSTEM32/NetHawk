@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.spec
+NetHawk-Windows-*.zip
+backups/
+preview-*.png
+sample-diagnostics-report.txt
+outages.json
+appearance.json
+update.zip
+update_temp/
+backup_pre_ota/

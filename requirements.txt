@@ -2,4 +2,5 @@ flask
 requests
 pywebview
 rich
+textual
 speedtest-cli

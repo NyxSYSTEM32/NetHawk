@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NetHawk // Network Control</title>
+  <style>
+    :root {
+      --carbon: #080a0e;
+      --graphite: #11151c;
+      --graphite-2: #171d26;
+      --glass: rgba(25, 31, 41, .72);
+      --glass-strong: rgba(13, 17, 23, .88);
+      --titanium: #b6bac2;
+      --chalk: #f1f0ec;
+      --muted: #7d8795;
+      --line: rgba(213, 220, 229, .16);
+      --lava: #e3262e;
+      --lava-bright: #ff4549;
+      --ok: #26d6a0;
+      --warn: #e6b652;
+      --danger: #ff5961;
+      --blue: #65a8ff;
+      --shadow: 0 24px 80px rgba(0, 0, 0, .32);
+      color-scheme: dark;
+      font-family: "Segoe UI", Inter, system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--chalk);
+      background:
+        radial-gradient(circle at 82% 2%, rgba(227, 38, 46, .14), transparent 34rem),
+        radial-gradient(circle at 18% 100%, rgba(119, 132, 151, .12), transparent 38rem),
+        var(--carbon);
+      letter-spacing: .02em;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: .3;
+      background-image: linear-gradient(rgba(255,255,255,.018) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.018) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: linear-gradient(to bottom, black, transparent 75%);
+    }
+
+    button, a { font: inherit; }
+    button { cursor: pointer; }
+    .shell { width: min(1480px, calc(100% - 32px)); margin: 16px auto 36px; position: relative; }
+    .glass {
+      background: linear-gradient(135deg, rgba(255,255,255,.065), transparent 38%), var(--glass);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.06);
+      backdrop-filter: blur(24px) saturate(125%);
+      -webkit-backdrop-filter: blur(24px) saturate(125%);
+    }
+    .topbar { height: 72px; border-radius: 18px; display: flex; align-items: center; padding: 0 22px; gap: 30px; }
+    .brand { font-weight: 800; font-size: 20px; letter-spacing: .18em; color: var(--chalk); white-space: nowrap; }
+    .brand em { color: var(--lava-bright); font-style: normal; }
+    .brand small { display: block; margin-top: 3px; color: var(--muted); font-size: 8px; letter-spacing: .32em; font-weight: 600; }
+    .nav { display: flex; align-items: center; gap: 5px; flex: 1; }
+    .nav button { border: 0; border-radius: 9px; padding: 10px 14px; color: var(--muted); background: transparent; font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+    .nav button.active, .nav button:hover { color: var(--chalk); background: rgba(var(--accent-rgb),.9); box-shadow: 0 0 22px rgba(var(--accent-rgb),.23); }
+    .top-state { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .12em; white-space: nowrap; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 transparent; }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 15px var(--ok); }
+    .dot.warn { background: var(--warn); box-shadow: 0 0 15px var(--warn); }
+    .dot.danger { background: var(--danger); box-shadow: 0 0 15px var(--danger); }
+
+    .hero { margin-top: 16px; display: grid; grid-template-columns: 1.65fr 1fr 1fr; gap: 16px; }
+    .hero-card { min-height: 150px; border-radius: 18px; padding: 24px; position: relative; overflow: hidden; }
+    .hero-card::after { content: ""; position: absolute; width: 230px; height: 230px; border-radius: 50%; right: -90px; bottom: -120px; background: radial-gradient(circle, rgba(227,38,46,.26), transparent 68%); pointer-events: none; }
+    .eyebrow { color: var(--muted); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; }
+    .hero h1 { margin: 14px 0 5px; font-size: clamp(32px, 5vw, 56px); line-height: .95; letter-spacing: -.04em; }
+    .hero p { margin: 0; color: var(--muted); font-size: 12px; }
+    .metric { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 14px; }
+    .metric strong { font-size: 40px; letter-spacing: -.06em; }
+    .metric span { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+    .status-label { display: flex; align-items: center; gap: 10px; margin-top: 17px; color: var(--chalk); font-size: 17px; font-weight: 700; }
+
+    .section-title { display: flex; justify-content: space-between; align-items: center; margin: 28px 2px 12px; }
+    .section-title h2 { margin: 0; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; }
+    .section-title span { color: var(--muted); font-size: 10px; }
+    .network-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+    .adapter { border-radius: 16px; padding: 18px; position: relative; overflow: hidden; }
+    .adapter[data-state="online"] { border-color: rgba(38,214,160,.35); }
+    .adapter[data-state="offline"] { border-color: rgba(255,89,97,.48); }
+    .adapter-head, .adapter-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .adapter-name { font-size: 16px; font-weight: 700; }
+    .adapter-type { color: var(--muted); font-size: 10px; margin-top: 4px; }
+    .state { display: inline-flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+    .adapter-main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 22px 0; }
+    .value { color: var(--chalk); font-size: 24px; font-weight: 700; letter-spacing: -.04em; }
+    .value small { color: var(--muted); font-size: 10px; font-weight: 500; letter-spacing: 0; }
+    .label { color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: .14em; margin-bottom: 5px; }
+    .adapter-foot { padding-top: 13px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+    .adapter-detail { font-size: 11px; line-height: 1.6; margin: 8px 0; color: var(--titanium); overflow-wrap: anywhere; }
+    .adapter-detail.error { color: var(--danger); }
+    button:disabled { cursor: wait; opacity: .6; }
+    .adapter-actions { display: flex; gap: 8px; }
+    .mini-btn, .ghost-btn { border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; color: var(--titanium); background: rgba(255,255,255,.04); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+    .mini-btn:hover, .ghost-btn:hover { border-color: var(--lava); color: var(--chalk); }
+
+    .main-grid { display: grid; grid-template-columns: 1.35fr .85fr; gap: 16px; margin-top: 16px; }
+    .panel { border-radius: 18px; padding: 20px; }
+    .panel h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .16em; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    canvas { display: block; width: 100%; height: 235px; border-radius: 10px; background: rgba(0,0,0,.12); }
+    .log-list { max-height: 235px; overflow: auto; display: grid; gap: 9px; }
+    .log { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); }
+    .log > i { width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+    .log strong { display: block; font-size: 11px; }
+    .log small { color: var(--muted); font-size: 10px; }
+    .log time { color: var(--titanium); font-size: 10px; white-space: nowrap; }
+    .empty { color: var(--muted); font-size: 12px; padding: 30px 0; text-align: center; }
+    .bottom { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; color: var(--muted); font-size: 10px; }
+    .bottom a { color: var(--titanium); text-decoration: none; }
+    .bottom a:hover { color: var(--lava-bright); }
+    .toast { position: fixed; right: 24px; bottom: 24px; z-index: 5; transform: translateY(20px); opacity: 0; pointer-events: none; transition: .25s ease; border-radius: 12px; padding: 14px 18px; color: var(--chalk); background: var(--glass-strong); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 12px; }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    /* Compact desktop layout: keep the glass finish, reduce empty space. */
+    .shell { width: min(1000px, calc(100% - 20px)); margin: 10px auto 16px; }
+    .topbar { height: 52px; border-radius: 12px; padding: 0 12px; gap: 12px; }
+    .brand { font-size: 16px; letter-spacing: .12em; }
+    .brand small { font-size: 7px; letter-spacing: .14em; }
+    .nav button { padding: 7px 8px; font-size: 10px; letter-spacing: .04em; }
+    .top-state { gap: 6px; letter-spacing: .03em; }
+    .hero { margin-top: 10px; gap: 10px; grid-template-columns: 1.5fr 1fr 1fr; }
+    .hero-card { min-height: 92px; border-radius: 12px; padding: 12px; }
+    .hero h1 { margin: 8px 0 4px; font-size: 24px; }
+    .hero p { font-size: 10px; }
+    .hero-card:first-child .eyebrow, .hero-card:first-child > p { display: none; }
+    .eyebrow { font-size: 9px; letter-spacing: .08em; }
+    .status-label { margin-top: 8px; gap: 6px; font-size: 11px; }
+    .metric { margin-top: 8px; }
+    .metric strong { font-size: 28px; }
+    .metric span { font-size: 9px; }
+    .section-title { margin: 16px 2px 8px; }
+    .section-title h2 { font-size: 11px; letter-spacing: .08em; }
+    .network-grid { grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr)); gap: 10px; }
+    .adapter { border-radius: 12px; padding: 12px; }
+    .adapter-name { font-size: 13px; overflow-wrap: anywhere; }
+    .adapter-main { gap: 10px; margin: 12px 0; }
+    .value { font-size: 21px; }
+    .adapter-foot { padding-top: 9px; gap: 6px; flex-wrap: wrap; }
+    .mini-btn, .ghost-btn { padding: 6px 8px; font-size: 10px; }
+    .main-grid { gap: 10px; margin-top: 10px; grid-template-columns: 1.2fr 1fr; }
+    .panel { border-radius: 12px; padding: 12px; min-width: 0; }
+    .panel h3 { font-size: 11px; letter-spacing: .06em; }
+    .panel-head { gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .panel-head .eyebrow { font-size: 8px; }
+    canvas { height: 145px; }
+    .log-list { max-height: 145px; gap: 5px; }
+    .log { gap: 6px; padding: 7px 0; grid-template-columns: 7px minmax(0, 1fr); }
+    .log time { grid-column: 2; }
+    .log small { overflow-wrap: anywhere; }
+    .empty { padding: 18px 0; font-size: 11px; }
+    .bottom { margin-top: 10px; font-size: 9px; }
+    @media (max-width: 720px) {
+      .topbar { height: auto; min-height: 52px; flex-wrap: wrap; padding: 10px 12px; row-gap: 8px; }
+      .nav { order: 3; flex-basis: 100%; }
+      .nav button { flex: 1; }
+      .top-state { margin-left: auto; }
+    }
+    @media (max-width: 520px) {
+      .hero { grid-template-columns: 1fr 1fr; }
+      .hero-card:first-child { grid-column: 1 / -1; min-height: auto; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+      .hero-card:first-child h1 { margin: 0; font-size: 22px; }
+      .hero-card:first-child .status-label { margin: 0; }
+      .main-grid { grid-template-columns: 1fr; }
+    }
+    :root { --glass-blur: 26px; --glass-alpha: .60; --glass-shine: .15; --glass-edge: .26; --glass-saturation: 145%; --ambient: .19; }
+    body { background: radial-gradient(ellipse at 85% 10%, rgba(var(--accent-rgb), var(--ambient)), transparent 65%), radial-gradient(ellipse at 5% 55%, rgba(var(--secondary-rgb), var(--ambient)), transparent 70%), #080c14; }
+    .glass { background: linear-gradient(135deg, rgba(255,255,255,var(--glass-shine)), transparent 45%), rgba(20,27,39,var(--glass-alpha)); border-color: rgba(223,233,255,var(--glass-edge)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)); box-shadow: 0 12px 30px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,var(--glass-edge)), inset 0 -1px 0 rgba(255,255,255,.025); }
+    .topbar { border-radius: 18px; }
+    .nav button { border-radius: 20px; }
+    .appearance { margin-top: 10px; border-radius: 14px; padding: 12px; }
+    .appearance[hidden] { display: none; }
+    .appearance-row { display: flex; gap: 12px; align-items: center; }
+    .appearance-row label { font-size: 12px; white-space: nowrap; }
+    .appearance-row input { flex: 1; min-width: 80px; accent-color: var(--lava-bright); cursor: pointer; }
+    .appearance-row output { min-width: 36px; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .appearance-presets { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+    .appearance-presets span { color: var(--muted); font-size: 10px; margin-left: auto; }
+    .appearance button[aria-pressed="true"] { color: var(--chalk); border-color: var(--lava-bright); }
+    :root { --accent-rgb: 227,38,46; --secondary-rgb: 62,108,191; --motion-opacity: .20; }
+    .ambient { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; opacity: var(--motion-opacity); transition: opacity .6s ease; }
+    .ambient i { position: absolute; width: 85vmax; height: 85vmax; border-radius: 50%; background: radial-gradient(circle, rgba(var(--accent-rgb),.85), transparent 65%); animation: drift-one 18s ease-in-out infinite alternate; animation-delay: -7s; left: -45vmax; top: -25vmax; }
+    .ambient i:nth-child(2) { left: 15vmax; top: 10vmax; background: radial-gradient(circle, rgba(var(--secondary-rgb),.85), transparent 65%); animation: drift-two 22s ease-in-out infinite alternate; animation-delay: -11s; }
+    .ambient i:nth-child(3) { left: 5vmax; top: -45vmax; width: 65vmax; height: 65vmax; animation-duration: 26s; animation-delay: -15s; }
+    .ambient::before, .ambient::after { content: ''; position: absolute; width: 130vmax; height: 38vmax; left: -40vmax; top: 15%; border-radius: 50%; background: radial-gradient(ellipse, transparent 30%, rgba(var(--secondary-rgb),.55) 44%, rgba(var(--accent-rgb),.3) 52%, transparent 65%); animation: aurora-ribbon 20s ease-in-out infinite alternate; animation-delay: -9s; }
+    .ambient::after { top: 48%; left: -15vmax; animation-duration: 27s; animation-delay: -18s; background: radial-gradient(ellipse, transparent 28%, rgba(var(--accent-rgb),.6) 43%, rgba(var(--secondary-rgb),.25) 53%, transparent 66%); }
+    @keyframes drift-one { from { transform: translate3d(0,0,0) scale(.8); } to { transform: translate3d(24vmax,18vmax,0) scale(1.1); } }
+    @keyframes drift-two { from { transform: translate3d(12vmax,-8vmax,0) scale(1); } to { transform: translate3d(-20vmax,14vmax,0) scale(.85); } }
+    @keyframes aurora-ribbon { from { transform: translate3d(-6vmax,-8vmax,0) rotate(-28deg) scaleY(.6); opacity: .65; } to { transform: translate3d(12vmax,10vmax,0) rotate(18deg) scaleY(1.3); opacity: 1; } }
+    body[data-background="waves"] .ambient i { opacity: .35; }
+    body[data-background="waves"] .ambient::before, body[data-background="waves"] .ambient::after { width: 150vmax; height: 80vmax; top: 42%; left: -50vmax; border-radius: 44%; background: linear-gradient(160deg, rgba(var(--secondary-rgb),.65), rgba(var(--accent-rgb),.12) 70%); animation: ocean-wave 24s linear infinite; animation-delay: -8s; }
+    body[data-background="waves"] .ambient::after { top: 50%; left: -20vmax; animation-duration: 34s; animation-direction: reverse; opacity: .65; }
+    @keyframes ocean-wave { from { transform: translate3d(0,0,0) rotate(0deg); } to { transform: translate3d(0,0,0) rotate(360deg); } }
+    body[data-background="static"] .ambient { opacity: 0; }
+    body[data-motion="off"] .ambient i, body[data-motion="off"] .ambient::before, body[data-motion="off"] .ambient::after { animation-play-state: paused; }
+    .shell { z-index: 1; animation: app-enter .45s cubic-bezier(.2,.8,.2,1) both; }
+    @keyframes app-enter { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
+    @keyframes app-exit { to { opacity: 0; transform: translateY(8px) scale(.985); } }
+    body.app-closing .shell { animation: app-exit .22s ease-in both; pointer-events: none; }
+    body.app-closing .ambient { opacity: 0; transition-duration: .22s; }
+    button, .ghost-btn { transition: background-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease; }
+    button:active { transform: scale(.97); }
+    .settings-dialog[open] { animation: settings-enter .26s cubic-bezier(.2,.8,.2,1) both; }
+    .settings-dialog[open]::backdrop { animation: backdrop-enter .26s ease both; }
+    .settings-dialog[open].closing { animation: settings-exit .18s ease-in both; pointer-events: none; }
+    .settings-dialog[open].closing::backdrop { animation: backdrop-exit .18s ease-in both; }
+    @keyframes settings-enter { from { opacity: 0; transform: translateY(16px) scale(.97); } to { opacity: 1; transform: none; } }
+    @keyframes settings-exit { to { opacity: 0; transform: translateY(10px) scale(.98); } }
+    @keyframes backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes backdrop-exit { to { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .shell, body.app-closing .shell, .settings-dialog[open], .settings-dialog[open]::backdrop { animation: none !important; } }
+
+    .diagnostics-dialog { width: min(570px, calc(100% - 24px)) !important; }
+    .diagnostic-check { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+    .route-hop { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+    .route-hop small { display: block; color: var(--muted); margin-top: 3px; }
+    .diagnostic-summary { font-size: 13px; line-height: 1.6; }
+    .settings-dialog { width: min(480px, calc(100% - 24px)); max-height: calc(100vh - 32px); padding: 18px; border-radius: 20px; color: var(--chalk); overflow: auto; }
+    .settings-dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(6px); }
+    .settings-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .settings-head h2 { margin: 0; font-size: 18px; }
+    .settings-block { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+    .settings-block h3 { margin: 0 0 12px; font-size: 12px; }
+    .settings-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; font-size: 12px; }
+    .settings-row select { color: var(--chalk); background: #1b2230; border: 1px solid var(--line); border-radius: 8px; padding: 7px; font: inherit; }
+    .settings-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .settings-actions a { text-decoration: none; }
+    .settings-actions a[hidden] { display: none; }
+    .settings-note { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 10px 0 0; }
+    .settings-message { font-size: 11px; line-height: 1.5; margin-bottom: 0; overflow-wrap: anywhere; }
+    .window-controls { display: flex; align-items: center; gap: 3px; }
+    .window-controls[hidden] { display: none; }
+    .window-controls button { width: 29px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--titanium); font-size: 18px; line-height: 1; }
+    .window-controls button:hover { color: var(--chalk); background: rgba(255,255,255,.12); }
+    .window-controls .window-close:hover { background: #d63040; color: white; }
+    .pywebview-drag-region { cursor: grab; user-select: none; }
+    .top-state.pywebview-drag-region { flex: 1; justify-content: flex-end; align-self: stretch; }
+    .brand.pywebview-drag-region { align-self: stretch; display: flex; flex-wrap: wrap; align-content: center; }
+    .brand small { flex-basis: 100%; }
+    @media (max-width: 720px) { .window-controls { margin-left: 0; } .top-state { margin-left: 0; } }
+    /* Fix the dashboard to the viewport; only content lists can scroll. */
+    html, body { width: 100%; height: 100%; min-height: 0; overflow: hidden; }
+    .shell { height: calc(100vh - 20px); height: calc(100dvh - 20px); margin: 10px auto; display: grid; grid-template-rows: auto auto minmax(0, 1fr) clamp(150px, 28vh, 220px) auto; gap: 10px; min-height: 0; }
+    .hero, .main-grid, .bottom { margin-top: 0; }
+    .hero-card { min-height: 0; }
+    #adapters { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    .section-title { margin: 0 2px 8px; flex-shrink: 0; }
+    .network-grid { flex: 1; grid-auto-rows: max-content; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; align-content: start; align-items: start; }
+    .main-grid { min-height: 0; grid-template-columns: 1.2fr 1fr; }
+    .main-grid > .panel { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+    .panel-head { flex-shrink: 0; }
+    canvas { flex: 1; min-height: 0; height: 0; }
+    .log-list { flex: 1; display: block; min-height: 0; max-height: none; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+    .settings-dialog { overscroll-behavior: contain; scrollbar-gutter: stable; }
+    .bottom { min-width: 0; }
+    @media (max-height: 650px) {
+      .shell { gap: 8px; grid-template-rows: auto auto minmax(0, 1fr) 155px auto; }
+      .hero-card { padding: 10px; }
+      .hero h1 { font-size: 21px; }
+      .hero-card > p { display: none; }
+      .metric strong { font-size: 25px; }
+      .adapter { padding: 10px; }
+      .adapter-main { margin: 8px 0; }
+    }
+    @media (prefers-reduced-motion: reduce) { .ambient i, .ambient::before, .ambient::after { animation: none !important; } }
+    @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
+  <main class="shell">
+    <header class="topbar glass">
+      <div class="brand pywebview-drag-region" ondblclick="windowAction('toggle_maximize')">NET<em>HAWK</em><small>NETWORK CONTROL SYSTEM</small></div>
+      <nav class="nav" aria-label="Primary navigation">
+        <button class="active" type="button" onclick="el('adapters-grid').scrollTo({top:0,behavior:'smooth'})">Overview</button>
+        <button id="settings-toggle" type="button" aria-haspopup="dialog" onclick="openSettings()">Settings</button>
+      </nav>
+      <div class="top-state pywebview-drag-region"><i id="top-dot" class="dot"></i><span id="top-state">Scanning</span></div>
+      <div id="window-controls" class="window-controls" hidden aria-label="Window controls">
+        <button type="button" aria-label="Minimize window" title="Minimize" onclick="windowAction('minimize')">−</button>
+        <button type="button" aria-label="Maximize or restore window" title="Maximize / Restore" onclick="windowAction('toggle_maximize')">□</button>
+        <button class="window-close" type="button" aria-label="Close window" title="Close" onclick="windowAction('close')">×</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <article class="hero-card glass">
+        <div class="eyebrow">NetHawk / Titanium Liquid Glass</div>
+        <h1 id="headline">Network control.</h1>
+        <p>Every interface. One clear signal.</p>
+        <div class="status-label"><i id="hero-dot" class="dot"></i><span id="hero-status">Discovering active paths</span></div>
+      </article>
+      <article class="hero-card glass"><div class="eyebrow">Active interfaces</div><div class="metric"><strong id="interface-count">0</strong><span>paths</span></div><p>Routes currently monitored</p></article>
+      <article class="hero-card glass"><div class="eyebrow">Best live latency</div><div class="metric"><strong id="best-latency">--</strong><span>ms</span></div><p>Across configured targets</p></article>
+    </section>
+
+    <section id="adapters">
+      <div class="section-title"><h2>Interface telemetry</h2><span id="last-scan">Waiting for first scan</span></div>
+      <div id="adapters-grid" class="network-grid" tabindex="0" aria-label="Network adapters"><div class="panel glass empty">Searching for network interfaces…</div></div>
+    </section>
+
+    <section class="main-grid">
+      <article class="panel glass">
+        <div class="panel-head"><h3>Latency trace</h3><span class="eyebrow">8.8.8.8 / 1.1.1.1 / 9.9.9.9</span></div>
+        <canvas id="latency-chart" width="900" height="235" aria-label="Live network latency chart"></canvas>
+      </article>
+      <article id="history" class="panel glass">
+        <div class="panel-head"><h3>Outage log</h3></div>
+        <div id="logs" class="log-list" tabindex="0" aria-label="Outage history"><div class="empty">No outage events recorded.</div></div>
+      </article>
+    </section>
+
+    <footer class="bottom"><span>NET/HAWK · LOCAL MONITOR</span><a href="https://github.com/NyxSYSTEM32/NetHawk" target="_blank" rel="noreferrer">GitHub ↗</a></footer>
+  </main>
+  <dialog id="settings-dialog" class="settings-dialog glass" aria-labelledby="settings-title">
+    <div class="settings-head"><h2 id="settings-title">Settings</h2><button class="ghost-btn" type="button" aria-label="Close settings" onclick="closeSettings()">Close ×</button></div>
+    <section class="settings-block"><h3>Appearance</h3>
+      <div class="appearance-row"><label for="glass-intensity">Liquid Glass</label><input id="glass-intensity" type="range" min="0" max="100" step="1" value="65" disabled oninput="applyGlass(this.value)" onchange="saveGlass()"><output id="glass-value" for="glass-intensity">65%</output></div>
+      <div class="appearance-presets"><button class="mini-btn" data-glass="0" onclick="chooseGlass(0)">Off</button><button class="mini-btn" data-glass="45" onclick="chooseGlass(45)">Soft</button><button class="mini-btn" data-glass="100" onclick="chooseGlass(100)">Liquid</button></div>
+      <div class="settings-row"><label for="color-theme">Color theme</label><select id="color-theme" onchange="applyTheme(this.value);saveGlass()"><option value="titanium">Titanium / Red</option><option value="ocean">Ocean / Blue</option><option value="violet">Aurora / Violet</option><option value="amber">Ember / Amber</option></select></div>
+      <div class="settings-row"><label for="background-effect">Background</label><select id="background-effect" onchange="applyBackground(this.value);saveGlass()"><option value="static">Static</option><option value="aurora">Aurora</option><option value="waves">Waves</option></select></div>
+      <p class="settings-note">Motion follows Liquid Glass intensity. Static turns it off; Windows reduced motion is respected.</p>
+      <p class="settings-note">Glass intensity also controls the animated background. Saved between launches.</p>
+    </section>
+    <section class="settings-block"><h3>Outage logs</h3>
+      <div class="settings-actions"><button class="ghost-btn" onclick="exportLogs('json')">Export JSON</button><button class="ghost-btn" onclick="exportLogs('text')">Export TXT</button><button class="ghost-btn" onclick="el('import-file').click()">Import JSON</button></div>
+      <input id="import-file" type="file" accept=".json,application/json" hidden onchange="importLogs(this)">
+      <p class="settings-note">Import merges entries and skips duplicates. Up to 300 recent records are kept.</p><p id="import-status" class="settings-message" role="status"></p>
+    </section>
+    <section class="settings-block"><h3>Updates / OTA</h3>
+      <p class="settings-note">Installed version: <strong id="installed-version">…</strong></p>
+      <div class="settings-actions"><button id="check-update" class="ghost-btn" onclick="checkUpdates()">Check updates</button><a id="release-link" class="ghost-btn" href="https://github.com/NyxSYSTEM32/NetHawk/releases" target="_blank" rel="noreferrer">GitHub Releases ↗</a></div>
+      <p id="update-message" class="settings-message" role="status">Windows updates are downloaded as a portable build. Close the old app before launching the new version.</p>
+    </section>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <dialog id="diagnostics-dialog" class="settings-dialog diagnostics-dialog glass" aria-labelledby="diagnostics-title">
+    <div class="settings-head"><h2 id="diagnostics-title">Network diagnostics</h2><button class="ghost-btn" aria-label="Close diagnostics" onclick="closeDiagnostics()">Close ×</button></div>
+    <p id="diagnostic-adapter" class="settings-note"></p>
+    <div class="settings-row"><label for="diagnostic-target">Trace destination</label><select id="diagnostic-target"><option value="8.8.8.8">Google · 8.8.8.8</option><option value="1.1.1.1">Cloudflare · 1.1.1.1</option><option value="9.9.9.9">Quad9 · 9.9.9.9</option></select></div>
+    <div class="settings-actions" style="margin-top:12px"><button id="diagnostic-start" class="ghost-btn" onclick="startDiagnostics()">Run diagnostics</button><a id="diagnostic-export" class="ghost-btn" hidden>Export report</a></div>
+    <p id="diagnostic-stage" class="settings-message" role="status">Ready. Checks use the selected adapter's IPv4 address. A run can take about 80 seconds.</p>
+    <p id="diagnostic-summary" class="diagnostic-summary"></p>
+    <details class="settings-block"><summary style="cursor:pointer;font-size:12px">Router, DNS and external connectivity checks</summary><div id="diagnostic-checks"></div></details>
+    <section class="settings-block"><h3>Route · PC → router → transit nodes → destination</h3><div id="diagnostic-hops"></div></section>
+    <p class="settings-note">RTT is round-trip to a responder, not the delay of an individual link. Missing ICMP replies can mean filtering or rate limiting. Three probes per hop are a small sample. Network ownership, physical backbone and exact failed equipment cannot be determined from this trace. IPv6, VPN and application-specific routes may differ.</p>
+  </dialog>
+  <script>
+    const history = [];
+    const el = id => document.getElementById(id);
+    async function windowAction(action) {
+      if (!window.pywebview || !window.pywebview.api) return;
+      if (action === 'close') return requestWindowClose();
+      try { await window.pywebview.api[action](); }
+      catch (_) { showToast('Window action could not complete'); }
+    }
+    window.addEventListener('pywebviewready', () => { el('window-controls').hidden = false; });
+    const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function finishMotion(element, duration, done) {
+      let completed = false;
+      const finish = () => { if (completed) return; completed = true; element.removeEventListener('animationend', onEnd); clearTimeout(timer); done(); };
+      const onEnd = event => { if (event.target === element && !event.pseudoElement) finish(); };
+      element.addEventListener('animationend', onEnd);
+      const timer = setTimeout(finish, reducedMotion() ? 0 : duration + 80);
+    }
+    function openSettings() {
+      const dialog = el('settings-dialog');
+      if (dialog.open) return;
+      dialog.classList.remove('closing'); dialog.showModal();
+    }
+    function closeSettings() {
+      const dialog = el('settings-dialog');
+      if (!dialog.open || dialog.classList.contains('closing')) return;
+      dialog.classList.add('closing');
+      finishMotion(dialog, 180, () => { dialog.close(); dialog.classList.remove('closing'); });
+    }
+    el('settings-dialog').addEventListener('cancel', event => { event.preventDefault(); closeSettings(); });
+    let windowClosing = false;
+    function requestWindowClose() {
+      if (windowClosing || !window.pywebview?.api) return;
+      windowClosing = true;
+      if (el('settings-dialog').open) closeSettings();
+      if (el('diagnostics-dialog').open) closeDiagnostics();
+      document.body.classList.add('app-closing');
+      finishMotion(document.querySelector('.shell'), 220, async () => {
+        try { await window.pywebview.api.close(); }
+        catch (_) { windowClosing = false; document.body.classList.remove('app-closing'); showToast('Window could not close'); }
+      });
+    }
+    let currentTheme = 'titanium';
+    let currentBackground = 'aurora';
+    function applyBackground(name) {
+      currentBackground = ['static','aurora','waves'].includes(name) ? name : 'aurora';
+      document.body.dataset.background = currentBackground;
+      el('background-effect').value = currentBackground;
+      applyGlass(el('glass-intensity').value);
+    }
+    function applyTheme(name) {
+      const themes = {titanium:['#e3262e','#ff596b','227,38,46','62,108,191'],ocean:['#287bea','#74c7ff','40,123,234','39,203,184'],violet:['#9962ed','#c19aff','153,98,237','62,146,227'],amber:['#ce8122','#ffc16b','206,129,34','207,79,64']};
+      currentTheme = themes[name] ? name : 'titanium'; const colors = themes[currentTheme], style = document.documentElement.style;
+      style.setProperty('--lava',colors[0]); style.setProperty('--lava-bright',colors[1]);
+      style.setProperty('--accent-rgb',colors[2]); style.setProperty('--secondary-rgb',colors[3]);
+      el('color-theme').value = currentTheme; drawChart();
+    }
+    function applyGlass(value) {
+      const amount = Math.max(0, Math.min(100, Number(value) || 0)), strength = amount / 100;
+      const style = document.documentElement.style;
+      style.setProperty('--glass-blur', `${Math.round(strength * 40)}px`);
+      style.setProperty('--glass-alpha', String(1 - strength * .60));
+      style.setProperty('--glass-shine', String(strength * .23));
+      style.setProperty('--glass-edge', String(.10 + strength * .26));
+      style.setProperty('--glass-saturation', `${100 + strength * 70}%`);
+      style.setProperty('--ambient', String(.08 + strength * .17));
+      style.setProperty('--motion-opacity', String(strength * strength * .48));
+      document.body.dataset.motion = amount === 0 || currentBackground === 'static' ? 'off' : 'on';
+      el('glass-intensity').value = amount;
+      el('glass-value').value = `${amount}%`;
+      document.querySelectorAll('[data-glass]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.glass) === amount)));
+    }
+    async function saveGlass() {
+      try {
+        const response = await fetch('/api/appearance', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({glass:Number(el('glass-intensity').value),theme:currentTheme,background:currentBackground})});
+        if (!response.ok) throw new Error('save');
+      } catch (_) { showToast('Appearance could not be saved'); }
+    }
+    function chooseGlass(value) { applyGlass(value); saveGlass(); }
+    async function loadAppearance() {
+      try { const response = await fetch('/api/appearance'); if (!response.ok) throw new Error('load'); const data = await response.json(); applyGlass(data.glass); applyTheme(data.theme); applyBackground(data.background); }
+      catch (_) { applyGlass(65); }
+      finally { el('glass-intensity').disabled = false; }
+    }
+    applyBackground(currentBackground);
+    applyGlass(65);
+    loadAppearance();
+    fetch('/api/version').then(response => response.json()).then(data => { el('installed-version').textContent = data.version; }).catch(() => { el('installed-version').textContent = 'Unavailable'; });
+    const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    function showToast(message) { const toast = el('toast'); toast.textContent = message; toast.classList.add('show'); clearTimeout(showToast.timer); showToast.timer = setTimeout(() => toast.classList.remove('show'), 3200); }
+    function stateClass(state) { return state === 'Online' ? 'ok' : state === 'Offline' ? 'danger' : 'warn'; }
+    function stateText(state) { return state === 'Online' ? 'Online' : state === 'Offline' ? 'Offline' : 'Standby'; }
+    function drawChart() {
+      const canvas = el('latency-chart'), ctx = canvas.getContext('2d'), ratio = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth || 600, height = canvas.clientHeight || 235;
+      canvas.width = width * ratio; canvas.height = height * ratio; ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.strokeStyle = 'rgba(214,220,229,.1)'; ctx.lineWidth = 1;
+      for (let y = 25; y < height; y += 42) { ctx.beginPath(); ctx.moveTo(18, y); ctx.lineTo(width - 18, y); ctx.stroke(); }
+      const data = history.slice(-60), max = Math.max(40, ...data.map(point => point.latency || 0));
+      if (!data.length) { ctx.fillStyle = '#7d8795'; ctx.font = '11px Segoe UI'; ctx.fillText('Waiting for telemetry…', 24, height / 2); return; }
+      ctx.beginPath(); data.forEach((point, i) => { const x = 18 + i * ((width - 36) / Math.max(1, data.length - 1)); const y = height - 22 - ((point.latency || 0) / max) * (height - 48); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+      ctx.lineTo(width - 18, height - 22); ctx.lineTo(18, height - 22); ctx.closePath(); ctx.fillStyle = `rgba(${getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb')},.12)`; ctx.fill();
+      ctx.beginPath(); data.forEach((point, i) => { const x = 18 + i * ((width - 36) / Math.max(1, data.length - 1)); const y = height - 22 - ((point.latency || 0) / max) * (height - 48); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--lava'); ctx.lineWidth = 2; ctx.stroke();
+    }
+    function renderAdapters(items) {
+      el('interface-count').textContent = items.length;
+      if (!items.length) { el('adapters-grid').innerHTML = '<div class="panel glass empty">No active default routes detected.</div>'; return; }
+      let best = null, online = 0;
+      el('adapters-grid').innerHTML = items.map(item => {
+        const status = item.status || {}, cls = stateClass(status.internet_status), latency = Number(status.global_latency || 0);
+        if (status.internet_status === 'Online') online++; if (latency > 0 && (best === null || latency < best)) best = latency;
+        history.push({ latency });
+        return `<article class="adapter glass" data-state="${cls === 'ok' ? 'online' : cls === 'danger' ? 'offline' : 'unknown'}">
+          <div class="adapter-head"><div><div class="adapter-name">${esc(item.name)}</div><div class="adapter-type">${esc(item.type)} · ${esc(item.src_ip || 'No source IP')}</div></div><div class="state"><i class="dot ${cls}"></i>${stateText(status.internet_status)}</div></div>
+          <div class="adapter-main"><div><div class="label">Internet latency</div><div class="value">${latency ? latency.toFixed(1) : '--'} <small>ms</small></div></div><div><div class="label">Gateway</div><div class="value" style="font-size:15px">${status.gateway_ping === 'OK' ? 'Reachable' : status.gateway_ping || '--'}</div></div></div>
+          ${status.speedtest_running ? `<div class="adapter-detail">Speed test · ${esc(status.speedtest_stage || 'Starting')}…</div>` : status.speedtest_error ? `<div class="adapter-detail error">Speed test: ${esc(status.speedtest_error)}</div>` : status.speed_down || status.speed_up ? `<div class="adapter-detail">↓ ${Number(status.speed_down || 0).toFixed(1)} Mbps · ↑ ${Number(status.speed_up || 0).toFixed(1)} Mbps · ${Number(status.speed_ping || 0).toFixed(1)} ms</div>` : ''}
+          ${status.internet_status === 'Offline' ? `<div class="adapter-detail error">Since ${esc(status.last_outage || '--')} · Last hop: ${esc(status.traceroute_result || '--')}</div>` : ''}
+          <div class="adapter-foot"><span>GW ${esc(item.gateway || '--')}</span><div class="adapter-actions"><button class="mini-btn" onclick="openDiagnostics('${esc(item.id)}')">Diagnostics</button><button class="mini-btn" ${status.speedtest_running ? 'disabled' : ''} onclick="runSpeedtest('${esc(item.id)}')">${status.speedtest_running ? 'Testing…' : 'Speed test'}</button></div></div>
+        </article>`;
+      }).join('');
+      el('best-latency').textContent = best === null ? '--' : best.toFixed(1);
+      const allOffline = items.length > 0 && online === 0, dot = el('top-dot'), heroDot = el('hero-dot');
+      dot.className = `dot ${allOffline ? 'danger' : online ? 'ok' : 'warn'}`; heroDot.className = dot.className;
+      el('top-state').textContent = allOffline ? 'Connection lost' : online ? 'All systems nominal' : 'Scanning';
+      el('hero-status').textContent = allOffline ? 'No monitored path has internet access' : online ? `${online} monitored path${online === 1 ? '' : 's'} online` : 'Discovering active paths';
+    }
+    async function refresh() { try { const response = await fetch('/api/status'); const data = await response.json(); renderAdapters(data.interfaces || []); el('last-scan').textContent = `Last scan ${new Date().toLocaleTimeString()}`; drawChart(); } catch (error) { el('top-state').textContent = 'Service unavailable'; el('top-dot').className = 'dot danger'; } }
+    async function loadLogs() { try { const response = await fetch('/api/logs'); const data = await response.json(); const logs = data.logs || []; el('logs').innerHTML = logs.length ? logs.slice(0, 12).map(log => `<div class="log"><i></i><div><strong>${esc(log.interface)}</strong><small>${esc(log.start_time)} → ${esc(log.end_time || 'ongoing')}</small></div><time>${esc(log.duration || '--')}</time></div>`).join('') : '<div class="empty">No outage events recorded.</div>'; } catch (_) {} }
+    async function runSpeedtest(interfaceId) { try { const response = await fetch('/api/speedtest', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({interface: interfaceId}) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || data.status || 'Speed test could not start'); showToast('Speed test started…'); refresh(); } catch (error) { showToast(error.message || 'Speed test could not start'); } }
+    let diagnosticAdapter = null, diagnosticId = null, diagnosticTimer = null, diagnosticRunning = false;
+    function openDiagnostics(id) {
+      if (el('diagnostics-dialog').open) return;
+      if (diagnosticAdapter !== id && !diagnosticRunning) {
+        diagnosticId = null; el('diagnostic-checks').innerHTML = ''; el('diagnostic-hops').innerHTML = '';
+        el('diagnostic-summary').textContent = ''; el('diagnostic-stage').textContent = 'Ready. A run can take about 80 seconds.';
+        el('diagnostic-export').hidden = true;
+      }
+      if (!diagnosticRunning) diagnosticAdapter = id;
+      el('diagnostic-adapter').textContent = `Adapter ${diagnosticAdapter}`;
+      el('diagnostics-dialog').classList.remove('closing'); el('diagnostics-dialog').showModal();
+    }
+    function closeDiagnostics() {
+      const dialog = el('diagnostics-dialog'); if (!dialog.open || dialog.classList.contains('closing')) return;
+      dialog.classList.add('closing'); finishMotion(dialog,180,()=>{dialog.close();dialog.classList.remove('closing');});
+    }
+    el('diagnostics-dialog').addEventListener('cancel',event=>{event.preventDefault();closeDiagnostics();});
+    async function startDiagnostics() {
+      if (diagnosticRunning) return;
+      diagnosticRunning = true;
+      el('diagnostic-start').disabled = true; el('diagnostic-target').disabled = true;
+      el('diagnostic-export').hidden = true; el('diagnostic-checks').innerHTML = ''; el('diagnostic-hops').innerHTML = ''; el('diagnostic-summary').textContent = '';
+      el('diagnostic-stage').textContent = 'Starting…';
+      try {
+        const response = await fetch('/api/diagnostics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({interface:diagnosticAdapter,target:el('diagnostic-target').value})});
+        const data = await response.json();
+        if (!response.ok && !(response.status === 409 && data.id)) throw new Error(data.error || 'Could not start');
+        diagnosticId = data.id; await pollDiagnostics();
+      } catch (error) { diagnosticRunning = false; el('diagnostic-stage').textContent = error.message; el('diagnostic-start').disabled = false; el('diagnostic-target').disabled = false; }
+    }
+    async function pollDiagnostics() {
+      clearTimeout(diagnosticTimer); diagnosticTimer = null;
+      try {
+        const response = await fetch(`/api/diagnostics/${diagnosticId}`), data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Diagnostic service unavailable');
+        diagnosticAdapter = data.interface;
+        el('diagnostic-adapter').textContent = `${data.name} · ${data.source} → ${data.gateway} → ${data.target}`;
+        el('diagnostic-stage').textContent = data.error ? `Failed: ${data.error}` : data.stage;
+        el('diagnostic-summary').textContent = data.summary || '';
+        if (data.checks) {
+          const c = data.checks;
+          const pingRow = (label,item) => `<div class="diagnostic-check"><strong>${esc(label)} · ${esc(item.address)}</strong><br>${item.received}/${item.sent} ICMP replies · ${item.rtt_ms === null ? 'No RTT' : `${item.rtt_ms} ms`} · ${item.no_reply_percent}% without reply</div>`;
+          el('diagnostic-checks').innerHTML = pingRow('Router',c.gateway)+c.internet.map(item=>pingRow('External IP',item)).join('')+c.tcp.map(item=>`<div class="diagnostic-check">TCP ${esc(item.address)}:443 · ${item.ok ? `Connected · ${item.rtt_ms} ms` : `Failed · ${esc(item.error)}`}</div>`).join('')+c.dns.map(item=>`<div class="diagnostic-check">${c.dns_configured ? 'Configured DNS (UDP/53)' : 'Public DNS comparison (adapter DNS unavailable)'} · ${esc(item.address)} · example.com A<br>${item.ok ? `Answer received · ${item.rtt_ms} ms` : `Failed · ${esc(item.error)}`}</div>`).join('');
+        }
+        el('diagnostic-hops').innerHTML = (data.hops || []).map(hop=>`<div class="route-hop"><strong>${hop.ttl}</strong><div>${esc(hop.addresses.join(' / ') || 'Unknown')}<small>${esc(hop.role)} · ${hop.received}/${hop.sent} replies</small></div><div>${hop.rtt_ms === null ? '—' : `${hop.rtt_ms} ms`}<small>${hop.no_reply_percent}% no reply</small></div></div>`).join('');
+        diagnosticRunning = data.running;
+        el('diagnostic-start').disabled = data.running; el('diagnostic-target').disabled = data.running;
+        el('diagnostic-export').hidden = data.running;
+        el('diagnostic-export').href = `/api/diagnostics/${diagnosticId}/report`;
+        if (data.running) diagnosticTimer = setTimeout(pollDiagnostics,1000);
+      } catch (error) {
+        diagnosticRunning = false;
+        el('diagnostic-stage').textContent = `Connection interrupted: ${error.message}. Reopen diagnostics or retry.`;
+        el('diagnostic-start').disabled = false; el('diagnostic-target').disabled = false;
+      }
+    }
+    function exportLogs(format) { window.location.href = format === 'json' ? '/api/export-logs-json' : '/api/export-logs'; }
+    async function importLogs(input) {
+      const file = input.files[0]; if (!file) return;
+      try {
+        if (file.size > 2000000) throw new Error('Maximum file size is 2 MB');
+        const payload = JSON.parse(await file.text());
+        const response = await fetch('/api/import-logs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+        const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Import failed');
+        el('import-status').textContent = `Imported ${data.added} new entries · ${data.count} stored`; loadLogs();
+      } catch (error) { el('import-status').textContent = error.message || 'Import failed'; }
+      finally { input.value = ''; }
+    }
+    async function checkUpdates() {
+      const button = el('check-update'); button.disabled = true; el('update-message').textContent = 'Checking GitHub…';
+      try {
+        const response = await fetch('/api/check_update'), data = await response.json();
+        if (!response.ok || data.error) throw new Error(data.error || 'Update check failed');
+        el('update-message').textContent = data.update_available ? (data.download_url ? `Version ${data.latest_version} is available. Use Download Windows update.` : `Version ${data.latest_version} is published, but no Windows ZIP is available yet.`) : `Up to date · installed ${el('installed-version').textContent}, published ${data.latest_version}`;
+        if (data.download_url) { el('release-link').href = data.download_url; el('release-link').textContent = 'Download Windows update ↗'; }
+      } catch (error) { el('update-message').textContent = error.message || 'Update check failed'; }
+      finally { button.disabled = false; }
+    }
+    refresh(); loadLogs(); setInterval(refresh, 3000); setInterval(loadLogs, 10000); window.addEventListener('resize', drawChart);
+  </script>
+</body>
+</html>
