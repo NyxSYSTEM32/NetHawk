@@ -1,5 +1,7 @@
 # NetHawk for Windows — 2.0.10
 
+Опис оновлення українською: **[README-UPDATE.md](README-UPDATE.md)**.
+
 Run `start.bat` from this folder. It launches `dist/NetHawk-2.0.10/NetHawk.exe`.
 Keep the complete executable folder and its `_internal` directory together.
 The portable archive is `NetHawk-Windows-2.0.10.zip`.
