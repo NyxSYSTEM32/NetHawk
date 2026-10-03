@@ -1,1 +1,1 @@
-{"version": "2.1.0", "release_notes": "Timed diagnostics, persistent report history, network owner profiles and verified Cloudflare HTTPS edge location."}
+{"version": "2.1.1", "release_notes": "Fixed desktop TXT and JSON exports: Windows Save As dialog now opens."}
