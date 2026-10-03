@@ -6,7 +6,7 @@ Portable network monitoring with a compact Liquid Glass desktop interface.
 
 ## Run
 
-Extract `NetHawk-Windows-2.2.0.zip` and run `NetHawk/NetHawk.exe`.
+Extract `NetHawk-Windows-2.2.1.zip` and run `NetHawk/NetHawk.exe`.
 Keep `_internal` alongside the executable. Python is not required for the portable build.
 In the local project folder, `start.bat` launches the latest bundled build.
 

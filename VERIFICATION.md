@@ -69,3 +69,5 @@ Packaged 2.1.0 restart: recovered the completed one-minute report with all six c
 2.1.1: identified WebView2 download cancellation while ALLOW_DOWNLOADS was false. Verified main enables downloads before webview.start and both log/report formats return nonempty attachment responses. Native Save As dialog interaction was not automated.
 
 2.2.0: verify_tray.py passed native NotifyIcon creation, menu/ICO loading and disposal; close-to-tray, restore/settings, explicit exit, tray-unavailable fallback, and stale close-timer checks. A live Windows pywebview test confirmed tray creation, hide/restore, and reopening Settings with the closing animation state cleared. Temporary NH ICO includes 16 through 256px sizes; both runtime asset and EXE resource are included in the build.
+
+2.2.1: supplied RGBA artwork resized without retouching; original aspect ratio and alpha preserved on a square transparent canvas. ICO size entries 16,20,24,32,48,64,128,256 verified. verify_tray.py passed native Windows Icon loading and notification icon lifecycle with the new asset.

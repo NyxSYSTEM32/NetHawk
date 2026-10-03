@@ -1,6 +1,6 @@
 # NetHawk — Windows Update
 
-**Current version: 2.2.0** · A portable application for network monitoring and diagnostics.
+**Current version: 2.2.1** · A portable application for network monitoring and diagnostics.
 
 The Windows version introduces a compact Liquid Glass interface, a dedicated
 desktop window, appearance settings, and detailed route diagnostics.
@@ -67,7 +67,7 @@ Registry ownership does not identify a physical backbone or specific failed equi
 
 ### Portable build
 
-1. Extract `NetHawk-Windows-2.2.0.zip` into a new folder.
+1. Extract `NetHawk-Windows-2.2.1.zip` into a new folder.
 2. Run `NetHawk.exe` inside the extracted `NetHawk` folder.
 3. Keep `_internal` alongside the executable; it is required to run the application.
 
@@ -118,6 +118,7 @@ IP addresses and diagnostic evidence; review them before sharing.
 | 2.0.8 | Route diagnostics, DNS/TCP checks, and report export. |
 | 2.0.9 | Initial rounded window contour implementation. |
 | 2.0.10 | Disabled the extra system frame on Windows 10, reduced the corner radius and unnecessary redraws. Native system rounding is requested on Windows 11. |
+| **2.2.1** | User-supplied hawk/Wi-Fi icon for the executable and tray, resized without redrawing. |
 | **2.2.0** | Windows tray: Open NetHawk, Settings, Exit NetHawk; closing hides the window while monitoring continues. Temporary NH icon. |
 | **2.1.1** | Fixed desktop TXT/JSON exports by enabling the Windows Save As dialog. |
 | **2.1.0** | Timed monitoring, persistent history, TXT/JSON exports, network names, and verified Cloudflare edge location. |
