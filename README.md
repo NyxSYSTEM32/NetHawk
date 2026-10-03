@@ -1,4 +1,4 @@
-# NetHawk for Windows — 2.1.0
+# NetHawk for Windows — 2.2.1
 
 Portable network monitoring with a compact Liquid Glass desktop interface.
 
@@ -18,6 +18,8 @@ In the local project folder, `start.bat` launches the latest bundled build.
 - Aggregate probe results, Stop & save, and persistent history of 50 reports.
 - TXT/JSON diagnostic exports and JSON/TXT outage log exports.
 - Optional RIPE network names and profiles, known-provider website links, and a separately verified Cloudflare HTTPS edge location.
+- Windows tray with Open, Settings and Exit; closing hides the window while monitoring continues.
+- Hawk/Wi-Fi icon for the executable and tray.
 - Manual Windows update downloads through Settings when a suitable GitHub release exists.
 
 Logs, appearance settings, and diagnostic reports are stored under `%LOCALAPPDATA%/NetHawk`.
