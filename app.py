@@ -431,21 +431,29 @@ def api_status():
         sorted_ifaces = sorted(list(interfaces_state.values()), key=lambda x: (0 if 'Ethernet' in x['type'] else 1, x['metric']))
         return jsonify({"interfaces": sorted_ifaces})
 
-# One active diagnostic run per application; keep only recent in-memory reports.
-diagnostic_jobs = {}
+# One active run; the latest 50 snapshots survive application restarts.
+from diagnostic_history import ReportStore
+report_store = ReportStore(app_data_path('diagnostics'))
+diagnostic_jobs = report_store.load()
+diagnostic_stops = {}
 diagnostic_lock = threading.Lock()
 
 
 @app.route('/api/diagnostics', methods=['POST'])
 def start_diagnostics():
     import secrets
-    from network_diagnostics import TARGETS, diagnose
+    from network_diagnostics import TARGETS
+    from diagnostic_session import run_session
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or not isinstance(data.get('interface'), str):
         return jsonify({'error': 'Select a network adapter'}), 400
     target = data.get('target', '8.8.8.8')
     if target not in TARGETS:
         return jsonify({'error': 'Choose one of the supported destinations'}), 400
+    minutes = data.get('minutes', 0)
+    lookup = data.get('lookup', True)
+    if type(minutes) is not int or minutes not in (0, 1, 5, 10) or type(lookup) is not bool:
+        return jsonify({'error': 'Choose Quick, 1, 5 or 10 minutes and a valid lookup setting'}), 400
     if not IS_WINDOWS:
         return jsonify({'error': 'Detailed diagnostics currently supports Windows IPv4'}), 501
     with lock:
@@ -459,25 +467,54 @@ def start_diagnostics():
         active = next((job for job in diagnostic_jobs.values() if job['running']), None)
         if active:
             return jsonify({'error': 'A diagnostic run is already active', 'id': active['id']}), 409
-        while len(diagnostic_jobs) >= 20:
+        while len(diagnostic_jobs) >= 50:
             diagnostic_jobs.pop(next(iter(diagnostic_jobs)))
         ident = secrets.token_hex(12)
         job = {'id': ident, 'running': True, 'interface': info['id'], 'name': info['name'],
                'source': info['src_ip'], 'gateway': info['gateway'], 'target': target,
-               'started_at': datetime.utcnow().isoformat()+'Z', 'stage': 'Starting', 'hops': []}
+               'started_at': datetime.utcnow().isoformat()+'Z', 'stage': 'Starting', 'hops': [],
+               'minutes': minutes, 'lookup': lookup, 'samples': []}
         diagnostic_jobs[ident] = job
+        stop = threading.Event()
+        diagnostic_stops[ident] = stop
     def publish(update):
+        import copy
         with diagnostic_lock:
-            diagnostic_jobs[ident].update(update)
+            diagnostic_jobs[ident].update(copy.deepcopy(update))
+            try:
+                diagnostic_jobs[ident].pop('persistence_error', None)
+                report_store.save(diagnostic_jobs[ident])
+            except (OSError, ValueError) as error:
+                diagnostic_jobs[ident]['persistence_error'] = str(error)
     def run():
         try:
-            diagnose(info, target, publish)
+            run_session(info, target, publish, minutes, lookup, stop)
         except Exception as error:
             publish({'stage': 'Failed', 'error': str(error)})
         finally:
             publish({'running': False})
+            with diagnostic_lock:
+                diagnostic_stops.pop(ident, None)
+    publish({})
     threading.Thread(target=run, daemon=True).start()
     return jsonify({'id': ident}), 202
+
+
+@app.route('/api/diagnostics/history')
+def diagnostic_history():
+    with diagnostic_lock:
+        jobs = sorted(diagnostic_jobs.values(), key=lambda job: job.get('started_at', ''), reverse=True)
+        return jsonify({'reports': [{key: job.get(key) for key in ('id','name','target','started_at','stage','running','minutes')} for job in jobs]})
+
+
+@app.route('/api/diagnostics/<ident>/stop', methods=['POST'])
+def stop_diagnostics(ident):
+    with diagnostic_lock:
+        stop = diagnostic_stops.get(ident)
+        if not stop:
+            return jsonify({'error': 'No active run with this ID'}), 404
+        stop.set()
+    return jsonify({'status': 'Stopping; collected evidence will be saved'})
 
 
 @app.route('/api/diagnostics/<ident>')
@@ -498,6 +535,8 @@ def export_diagnostics(ident):
             return jsonify({'error': 'Report not found'}), 404
         if job['running']:
             return jsonify({'error': 'Wait until diagnostics finishes'}), 409
+        if request.args.get('format') == 'json':
+            return Response(json.dumps(job, ensure_ascii=False), mimetype='application/json', headers={'Content-Disposition': 'attachment; filename="NetHawk-diagnostics.json"'})
         report = text_report(job)
     return Response(report, mimetype='text/plain', headers={'Content-Disposition': 'attachment; filename="NetHawk-diagnostics.txt"'})
 

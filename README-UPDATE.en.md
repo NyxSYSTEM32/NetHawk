@@ -1,6 +1,6 @@
 # NetHawk — Windows Update
 
-**Current version: 2.0.10** · A portable application for network monitoring and diagnostics.
+**Current version: 2.1.0** · A portable application for network monitoring and diagnostics.
 
 The Windows version introduces a compact Liquid Glass interface, a dedicated
 desktop window, appearance settings, and detailed route diagnostics.
@@ -25,6 +25,23 @@ desktop window, appearance settings, and detailed route diagnostics.
 - Entrance and exit animations for the interface and dialogs, respecting the system's reduced-motion preference.
 - JSON/TXT outage log export and JSON import that merges entries and skips duplicates.
 
+### Timed monitoring and network names — 2.1.0
+
+- **Quick snapshot**, **1 minute**, **5 minutes**, and **10 minutes** modes.
+- Monitoring starts after the initial trace; intervals are approximately 10 seconds plus probe time.
+- Aggregate responses, unanswered-probe percentages, and average RTT for external IPs and the initial trace depths.
+- **Stop & save** keeps the evidence collected before cancellation.
+- **Saved reports** retains the latest 50 reports across restarts, with TXT and JSON export.
+- Public network owners and ASNs are identified through RIPE, with links to registry profiles.
+- Verified official website links are provided for Kyivstar, Google, Cloudflare, and Quad9. Other websites are not guessed.
+- A separate Cloudflare HTTPS request identifies its edge code; location names come from Cloudflare's component list.
+
+Identification is optional. When enabled, public IPs are queried through RIPE;
+private addresses are not sent. The egress network may differ from your retail
+ISP, especially with a VPN. The Cloudflare location applies only to the separate
+HTTPS request, not every website or the selected DNS route. Data centers for
+other services are not inferred without a service-provided identifier.
+
 ### Route diagnostics
 
 Click **Diagnostics** on an adapter card, choose Google, Cloudflare, or Quad9,
@@ -38,20 +55,19 @@ and select **Run diagnostics**. Results include:
 - a TXT report available through **Export report**.
 
 Three probes are sent per hop, with a maximum of 24 hops. One diagnostic run
-can be active at a time, and a run may take about 80 seconds. If the adapter's
+can be active at a time. The initial snapshot may take about 80 seconds; timed runs add the selected monitoring duration and network identification. If the adapter's
 IPv4 DNS configuration is unavailable, a public DNS comparison is clearly labeled.
 
 **A missing response from an intermediate hop does not prove an outage.**
 A router may filter diagnostic packets while continuing to forward normal traffic.
 RTT measures the time to a responder and back, not the delay of an individual cable.
-The application does not identify IP ownership, a physical backbone, or specific
-failed equipment. IPv6, VPN, and application-specific routes may differ.
+Registry ownership does not identify a physical backbone or specific failed equipment. IPv6, VPN, and application-specific routes may differ.
 
 ## Getting started
 
 ### Portable build
 
-1. Extract `NetHawk-Windows-2.0.10.zip` into a new folder.
+1. Extract `NetHawk-Windows-2.1.0.zip` into a new folder.
 2. Run `NetHawk.exe` inside the extracted `NetHawk` folder.
 3. Keep `_internal` alongside the executable; it is required to run the application.
 
@@ -85,8 +101,10 @@ replaced automatically. A local ZIP file does not mean the release has already
 been published on GitHub.
 
 Outage logs and appearance settings are stored in `%LOCALAPPDATA%\NetHawk`,
-so changing the build folder does not delete them. Diagnostic reports remain
-in memory only until the application closes; export any reports you want to keep.
+so changing the build folder does not delete them. Diagnostic reports are saved automatically
+in its `diagnostics` subfolder; the latest 50 are retained. A run interrupted by
+application shutdown appears as Interrupted on the next launch. Reports contain
+IP addresses and diagnostic evidence; review them before sharing.
 
 ## Version history
 
@@ -99,7 +117,8 @@ in memory only until the application closes; export any reports you want to keep
 | 2.0.7 | Simplified navigation and entrance/exit animations. |
 | 2.0.8 | Route diagnostics, DNS/TCP checks, and report export. |
 | 2.0.9 | Initial rounded window contour implementation. |
-| **2.0.10** | Disabled the extra system frame on Windows 10, reduced the corner radius and unnecessary redraws. Native system rounding is requested on Windows 11. |
+| 2.0.10 | Disabled the extra system frame on Windows 10, reduced the corner radius and unnecessary redraws. Native system rounding is requested on Windows 11. |
+| **2.1.0** | Timed monitoring, persistent history, TXT/JSON exports, network names, and verified Cloudflare edge location. |
 
 ## Compatibility and validation
 

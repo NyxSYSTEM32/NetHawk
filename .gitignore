@@ -11,6 +11,7 @@ preview-*.png
 sample-diagnostics-report.txt
 outages.json
 appearance.json
+diagnostics/
 update.zip
 update_temp/
 backup_pre_ota/

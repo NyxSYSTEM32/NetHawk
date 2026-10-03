@@ -236,7 +236,8 @@
     .settings-row select { color: var(--chalk); background: #1b2230; border: 1px solid var(--line); border-radius: 8px; padding: 7px; font: inherit; }
     .settings-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .settings-actions a { text-decoration: none; }
-    .settings-actions a[hidden] { display: none; }
+    .settings-actions a[hidden], .settings-actions button[hidden] { display: none; }
+    .diagnostic-check a { color: var(--lava-bright); }
     .settings-note { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 10px 0 0; }
     .settings-message { font-size: 11px; line-height: 1.5; margin-bottom: 0; overflow-wrap: anywhere; }
     .window-controls { display: flex; align-items: center; gap: 3px; }
@@ -349,12 +350,19 @@
     <div class="settings-head"><h2 id="diagnostics-title">Network diagnostics</h2><button class="ghost-btn" aria-label="Close diagnostics" onclick="closeDiagnostics()">Close ×</button></div>
     <p id="diagnostic-adapter" class="settings-note"></p>
     <div class="settings-row"><label for="diagnostic-target">Trace destination</label><select id="diagnostic-target"><option value="8.8.8.8">Google · 8.8.8.8</option><option value="1.1.1.1">Cloudflare · 1.1.1.1</option><option value="9.9.9.9">Quad9 · 9.9.9.9</option></select></div>
-    <div class="settings-actions" style="margin-top:12px"><button id="diagnostic-start" class="ghost-btn" onclick="startDiagnostics()">Run diagnostics</button><a id="diagnostic-export" class="ghost-btn" hidden>Export report</a></div>
-    <p id="diagnostic-stage" class="settings-message" role="status">Ready. Checks use the selected adapter's IPv4 address. A run can take about 80 seconds.</p>
+    <div class="settings-row"><label for="diagnostic-duration">Monitoring time</label><select id="diagnostic-duration"><option value="0">Quick snapshot</option><option value="1" selected>1 minute</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></div>
+    <p class="settings-note">Monitoring starts after the initial route trace. Samples repeat approximately every 10 seconds plus probe time.</p>
+    <label class="settings-note" style="display:block;margin-top:12px"><input type="checkbox" id="diagnostic-lookup" checked> Identify networks and Cloudflare HTTPS edge</label>
+    <p class="settings-note">Identification queries public IPs through RIPE and makes a separate Cloudflare HTTPS check. Private hops are not sent to RIPE.</p>
+    <div class="settings-row"><label for="diagnostic-history">Saved reports</label><select id="diagnostic-history" onchange="openSavedDiagnostic(this.value)" style="max-width:65%"><option value="">Select a report</option></select></div>
+    <div class="settings-actions" style="margin-top:12px"><button id="diagnostic-start" class="ghost-btn" onclick="startDiagnostics()">Run diagnostics</button><button id="diagnostic-stop" class="ghost-btn" hidden onclick="stopDiagnostic()">Stop &amp; save</button><a id="diagnostic-export" class="ghost-btn" hidden>Export TXT</a><a id="diagnostic-json" class="ghost-btn" hidden>Export JSON</a></div>
+    <p id="diagnostic-stage" class="settings-message" role="status">Ready. Checks use the selected adapter's IPv4 address. Monitoring follows the initial trace.</p>
     <p id="diagnostic-summary" class="diagnostic-summary"></p>
+    <div id="diagnostic-identity" class="diagnostic-check"></div>
+    <div id="diagnostic-totals" class="settings-note"></div>
     <details class="settings-block"><summary style="cursor:pointer;font-size:12px">Router, DNS and external connectivity checks</summary><div id="diagnostic-checks"></div></details>
     <section class="settings-block"><h3>Route · PC → router → transit nodes → destination</h3><div id="diagnostic-hops"></div></section>
-    <p class="settings-note">RTT is round-trip to a responder, not the delay of an individual link. Missing ICMP replies can mean filtering or rate limiting. Three probes per hop are a small sample. Network ownership, physical backbone and exact failed equipment cannot be determined from this trace. IPv6, VPN and application-specific routes may differ.</p>
+    <p class="settings-note">RTT is round-trip to a responder, not the delay of an individual link. Missing ICMP replies can mean filtering or rate limiting. Three probes per hop are a small sample. Network names show registry/BGP ownership, which may differ from your retail ISP. Cloudflare location is only for the separate HTTPS request; other data centers are not inferred. Long tests sample the initial trace depths; changed routes may require a new run. Physical backbone and exact failed equipment are not determined. IPv6, VPN and application-specific routes may differ.</p>
   </dialog>
   <script>
     const history = [];
@@ -492,12 +500,14 @@
       if (el('diagnostics-dialog').open) return;
       if (diagnosticAdapter !== id && !diagnosticRunning) {
         diagnosticId = null; el('diagnostic-checks').innerHTML = ''; el('diagnostic-hops').innerHTML = '';
-        el('diagnostic-summary').textContent = ''; el('diagnostic-stage').textContent = 'Ready. A run can take about 80 seconds.';
+        el('diagnostic-summary').textContent = ''; el('diagnostic-stage').textContent = 'Ready. Monitoring follows the initial trace.';
+        el('diagnostic-identity').innerHTML = ''; el('diagnostic-totals').textContent = ''; el('diagnostic-json').hidden = true;
         el('diagnostic-export').hidden = true;
       }
       if (!diagnosticRunning) diagnosticAdapter = id;
       el('diagnostic-adapter').textContent = `Adapter ${diagnosticAdapter}`;
       el('diagnostics-dialog').classList.remove('closing'); el('diagnostics-dialog').showModal();
+      loadDiagnosticHistory();
     }
     function closeDiagnostics() {
       const dialog = el('diagnostics-dialog'); if (!dialog.open || dialog.classList.contains('closing')) return;
@@ -509,13 +519,16 @@
       diagnosticRunning = true;
       el('diagnostic-start').disabled = true; el('diagnostic-target').disabled = true;
       el('diagnostic-export').hidden = true; el('diagnostic-checks').innerHTML = ''; el('diagnostic-hops').innerHTML = ''; el('diagnostic-summary').textContent = '';
+      el('diagnostic-duration').disabled = true; el('diagnostic-lookup').disabled = true; el('diagnostic-history').disabled = true;
+      el('diagnostic-json').hidden = true; el('diagnostic-stop').hidden = false;
+      el('diagnostic-stop').disabled = true; el('diagnostic-identity').innerHTML = ''; el('diagnostic-totals').textContent = '';
       el('diagnostic-stage').textContent = 'Starting…';
       try {
-        const response = await fetch('/api/diagnostics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({interface:diagnosticAdapter,target:el('diagnostic-target').value})});
+        const response = await fetch('/api/diagnostics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({interface:diagnosticAdapter,target:el('diagnostic-target').value,minutes:Number(el('diagnostic-duration').value),lookup:el('diagnostic-lookup').checked})});
         const data = await response.json();
         if (!response.ok && !(response.status === 409 && data.id)) throw new Error(data.error || 'Could not start');
         diagnosticId = data.id; await pollDiagnostics();
-      } catch (error) { diagnosticRunning = false; el('diagnostic-stage').textContent = error.message; el('diagnostic-start').disabled = false; el('diagnostic-target').disabled = false; }
+      } catch (error) { diagnosticRunning = false; for (const id of ['diagnostic-duration','diagnostic-lookup','diagnostic-history']) el(id).disabled=false; el('diagnostic-stop').hidden=true; el('diagnostic-stage').textContent = error.message; el('diagnostic-start').disabled = false; el('diagnostic-target').disabled = false; }
     }
     async function pollDiagnostics() {
       clearTimeout(diagnosticTimer); diagnosticTimer = null;
@@ -523,25 +536,62 @@
         const response = await fetch(`/api/diagnostics/${diagnosticId}`), data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Diagnostic service unavailable');
         diagnosticAdapter = data.interface;
+        el('diagnostic-target').value=data.target;
+        el('diagnostic-duration').value=String(data.minutes || 0);
+        el('diagnostic-lookup').checked=Boolean(data.lookup);
         el('diagnostic-adapter').textContent = `${data.name} · ${data.source} → ${data.gateway} → ${data.target}`;
-        el('diagnostic-stage').textContent = data.error ? `Failed: ${data.error}` : data.stage;
+        el('diagnostic-stage').textContent = (data.error ? `Failed: ${data.error}` : data.stage) + (data.persistence_error ? ' · Local save failed: '+data.persistence_error : '');
         el('diagnostic-summary').textContent = data.summary || '';
         if (data.checks) {
           const c = data.checks;
           const pingRow = (label,item) => `<div class="diagnostic-check"><strong>${esc(label)} · ${esc(item.address)}</strong><br>${item.received}/${item.sent} ICMP replies · ${item.rtt_ms === null ? 'No RTT' : `${item.rtt_ms} ms`} · ${item.no_reply_percent}% without reply</div>`;
           el('diagnostic-checks').innerHTML = pingRow('Router',c.gateway)+c.internet.map(item=>pingRow('External IP',item)).join('')+c.tcp.map(item=>`<div class="diagnostic-check">TCP ${esc(item.address)}:443 · ${item.ok ? `Connected · ${item.rtt_ms} ms` : `Failed · ${esc(item.error)}`}</div>`).join('')+c.dns.map(item=>`<div class="diagnostic-check">${c.dns_configured ? 'Configured DNS (UDP/53)' : 'Public DNS comparison (adapter DNS unavailable)'} · ${esc(item.address)} · example.com A<br>${item.ok ? `Answer received · ${item.rtt_ms} ms` : `Failed · ${esc(item.error)}`}</div>`).join('');
         }
-        el('diagnostic-hops').innerHTML = (data.hops || []).map(hop=>`<div class="route-hop"><strong>${hop.ttl}</strong><div>${esc(hop.addresses.join(' / ') || 'Unknown')}<small>${esc(hop.role)} · ${hop.received}/${hop.sent} replies</small></div><div>${hop.rtt_ms === null ? '—' : `${hop.rtt_ms} ms`}<small>${hop.no_reply_percent}% no reply</small></div></div>`).join('');
+        const identities = data.identities || {};
+        const networkLinks = address => (identities[address]?.networks || []).map(network=>`<a href="https://stat.ripe.net/AS${Number(network.asn)}" target="_blank" rel="noreferrer">${esc(network.name)} · AS${Number(network.asn)} ↗</a>`).join(' / ');
+        el('diagnostic-hops').innerHTML = (data.hops || []).map(hop=>{
+          const totals=data.aggregate?.hops?.[String(hop.ttl)], row=totals || hop;
+          return `<div class="route-hop"><strong>${hop.ttl}</strong><div>${esc(row.addresses.join(' / ') || 'Unknown')}<small>${totals ? 'Sampled responders' : esc(hop.role)} · ${row.received}/${row.sent} replies</small><small>${row.addresses.map(networkLinks).filter(Boolean).join('<br>')}</small></div><div>${row.rtt_ms === null ? '—' : `${row.rtt_ms} ms`}<small>${row.no_reply_percent}% no reply</small></div></div>`;
+        }).join('');
+        const provider=data.provider?.networks || [];
+        const officialSites=['https://kyivstar.ua/','https://www.google.com/','https://www.cloudflare.com/','https://quad9.net/'];
+        const providerLinks=provider.map(network=>`<a href="https://stat.ripe.net/AS${Number(network.asn)}" target="_blank" rel="noreferrer">${esc(network.name)} · AS${Number(network.asn)} ↗</a>${officialSites.includes(network.website) ? ` · <a href="${network.website}" target="_blank" rel="noreferrer">Official website ↗</a>` : ''}`).join(' / ');
+        el('diagnostic-identity').innerHTML = data.edge || data.provider ? `<strong>Egress network / provider</strong><br>${providerLinks || 'Not identified'}<small style="display:block">Registry profile links; VPNs may change the egress network.</small><br><strong>Cloudflare HTTPS data center</strong><br>${esc(data.edge?.name || 'Not identified')}${data.edge?.code ? ` · ${esc(data.edge.code)} · <a href="https://www.cloudflarestatus.com/" target="_blank" rel="noreferrer">Locations ↗</a>` : ''}<small style="display:block">Measured for the separate HTTPS request to 1.1.1.1, not the selected DNS route or every site.</small>` : '';
+        el('diagnostic-totals').innerHTML = data.aggregate ? `<strong>${data.aggregate.cycles} cycles · ${data.aggregate.failed_cycles} without external ICMP/TCP responses</strong><br>`+Object.entries(data.aggregate.endpoints).map(([key,row])=>`${esc(key)}: ${row.received}/${row.sent} replies · ${row.no_reply_percent}% no reply · ${row.rtt_ms === null ? '—' : row.rtt_ms+' ms'}`).join('<br>') : '';
         diagnosticRunning = data.running;
-        el('diagnostic-start').disabled = data.running; el('diagnostic-target').disabled = data.running;
-        el('diagnostic-export').hidden = data.running;
+        for (const id of ['diagnostic-start','diagnostic-target','diagnostic-duration','diagnostic-lookup','diagnostic-history']) el(id).disabled = data.running;
+        el('diagnostic-stop').hidden = !data.running; el('diagnostic-stop').disabled = false;
+        el('diagnostic-export').hidden = data.running; el('diagnostic-json').hidden = data.running;
         el('diagnostic-export').href = `/api/diagnostics/${diagnosticId}/report`;
+        el('diagnostic-json').href = `/api/diagnostics/${diagnosticId}/report?format=json`;
+        if (!data.running) loadDiagnosticHistory();
         if (data.running) diagnosticTimer = setTimeout(pollDiagnostics,1000);
       } catch (error) {
-        diagnosticRunning = false;
+        diagnosticRunning = false; for (const id of ['diagnostic-duration','diagnostic-lookup','diagnostic-history']) el(id).disabled=false; el('diagnostic-stop').hidden=true;
         el('diagnostic-stage').textContent = `Connection interrupted: ${error.message}. Reopen diagnostics or retry.`;
         el('diagnostic-start').disabled = false; el('diagnostic-target').disabled = false;
       }
+    }
+    async function loadDiagnosticHistory() {
+      try {
+        const response=await fetch('/api/diagnostics/history'); if (!response.ok) return;
+        const data=await response.json();
+        el('diagnostic-history').innerHTML='<option value="">Select a report</option>'+(data.reports || []).map(report=>`<option value="${esc(report.id)}">${esc(report.started_at.slice(0,16).replace('T',' '))} UTC · ${esc(report.target)} · ${esc(report.stage)}</option>`).join('');
+        if (diagnosticId) el('diagnostic-history').value=diagnosticId;
+      } catch (_) {}
+    }
+    async function openSavedDiagnostic(id) {
+      if (!id || diagnosticRunning) return;
+      diagnosticId=id; await pollDiagnostics();
+    }
+    async function stopDiagnostic() {
+      if (!diagnosticId) return;
+      el('diagnostic-stop').disabled=true;
+      try {
+        const response=await fetch(`/api/diagnostics/${diagnosticId}/stop`,{method:'POST'});
+        if (!response.ok) throw new Error('Could not stop the run');
+        el('diagnostic-stage').textContent='Stopping and saving collected results…';
+      } catch (error) { showToast(error.message); el('diagnostic-stop').disabled=false; }
     }
     function exportLogs(format) { window.location.href = format === 'json' ? '/api/export-logs-json' : '/api/export-logs'; }
     async function importLogs(input) {

@@ -60,3 +60,8 @@ Packaged 2.0.9 started; its actual native window region is complex/rounded, excl
 ## 2.0.10 clean window corners
 Windows 10: pywebview shadow=False avoids its one-pixel DWM frame extension; fallback radius reduced from 12 to 8 logical pixels. Native shape and closing tests passed. Window shape cache avoids redraw for unchanged dimensions/mode. Windows 11 uses native DWM preference without custom region, not manually tested on a Windows 11 host. Native screenshot capture failed twice previously; visual disappearance of the reported fringe is not confirmed.
 Packaged 2.0.10 launches, reports correct version and has a native rounded contour on Windows 10.
+
+## 2.1.0 saved timed diagnostics
+Unit tests: 1-minute virtual-clock aggregation with 6 cycles and a simulated failed cycle; zero RTT; cancellation; private-IP lookup exclusion; cached ASN profiles; service-confirmed Cloudflare edge scope; atomic retention/restart recovery; malformed history files; duration validation; stop endpoint; JSON export and visible disk-save errors. Core Windows and existing diagnostic tests passed. Real 1-minute source UI run recorded 6 cycles with 18/18 replies for each external IP, identified the egress network via RIPE and the Cloudflare HTTPS edge via its trace.
+
+Packaged 2.1.0 restart: recovered the completed one-minute report with all six cycles, provider/edge metadata, and TXT/JSON exports. A fresh packaged lookup displayed Kyivstar's official website and Kyiv (KBP) Cloudflare edge. A five-minute run stopped after two cycles retained its samples and exports. Browser viewport 650x750 had no document overflow.

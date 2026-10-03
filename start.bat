@@ -2,9 +2,9 @@
 
 cd /d "%~dp0"
 
-if exist "dist\NetHawk-2.0.10\NetHawk.exe" (
+if exist "dist\NetHawk-2.1.0\NetHawk.exe" (
 
- start "" "dist\NetHawk-2.0.10\NetHawk.exe"
+ start "" "dist\NetHawk-2.1.0\NetHawk.exe"
 
 ) else if exist "dist\NetHawk\NetHawk.exe" (
  start "" "dist\NetHawk\NetHawk.exe"

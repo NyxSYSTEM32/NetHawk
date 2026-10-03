@@ -4,6 +4,9 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import network_diagnostics as nd
 import app
+from diagnostic_history import ReportStore
+test_folder=tempfile.TemporaryDirectory()
+app.report_store=ReportStore(test_folder.name)
 info=app.make_interface_state('test','Test adapter','Ethernet','192.0.2.1','192.0.2.2',1)
 info['dns_servers']=['192.0.2.1']
 updates=[]
@@ -54,7 +57,7 @@ assert 'not proof of an outage' in updates[-1]['summary']
 class ImmediateThread:
     def __init__(self,target,**kwargs):self.target=target
     def start(self):self.target()
-with patch('app.threading.Thread',ImmediateThread),patch.object(nd,'diagnose',side_effect=RuntimeError('probe failed')):
+with patch('app.threading.Thread',ImmediateThread),patch('diagnostic_session.run_session',side_effect=RuntimeError('probe failed')):
     response=client.post('/api/diagnostics',json={'interface':'test'})
 assert response.status_code==202
 failed=client.get('/api/diagnostics/'+response.json['id']).json

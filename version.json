@@ -1,1 +1,1 @@
-{"version":"2.0.10","release_notes":"Remove legacy light window frame on Windows 10, use smaller fallback corners and native Windows 11 corner preference."}
+{"version": "2.1.0", "release_notes": "Timed diagnostics, persistent report history, network owner profiles and verified Cloudflare HTTPS edge location."}

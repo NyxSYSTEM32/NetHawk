@@ -60,11 +60,28 @@ def conclusion(checks, hops, reached):
         text='Neither the router nor the tested external services replied. Check the adapter, cable/Wi-Fi and router; filtering or routing can also cause these results.'
     partial=[item['address'] for item in checks['internet'] if 0<item['received']<item['sent']]
     if partial: text+=' Some destination ICMP probes received no reply; repeat the test to confirm instability.'
-    if not reached: text+=' The trace did not reach the destination within 24 hops; silent hops are not proof of an outage.'
+    if not reached: text+=' The recorded trace did not reach the destination; silent hops are not proof of an outage.'
     elif any(not hop['addresses'] for hop in hops): text+=' The destination replied despite silent intermediate hops.'
     return text
 
-def diagnose(interface, target, publish):
+def collect_checks(interface):
+    source=interface['src_ip']
+    servers=[]
+    for value in interface.get('dns_servers',[]):
+        try: ipaddress.IPv4Address(value)
+        except ValueError: continue
+        if value not in servers: servers.append(value)
+    configured=bool(servers);servers=servers[:3] or ['1.1.1.1']
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        gateway=pool.submit(ping_check,interface['gateway'],source)
+        internet=[pool.submit(ping_check,address,source) for address in TARGETS]
+        tcp=[pool.submit(tcp_check,address,source) for address in TARGETS]
+        dns=[pool.submit(dns_check,address,source) for address in servers]
+        return {'gateway':gateway.result(),'internet':[f.result() for f in internet],
+                'tcp':[f.result() for f in tcp],'dns':[f.result() for f in dns],
+                'dns_configured':configured,'dns_query':'example.com A'}
+
+def diagnose(interface, target, publish, stop=None):
     source=interface['src_ip']; ipaddress.IPv4Address(source)
     servers=[]
     for value in interface.get('dns_servers',[]):
@@ -84,15 +101,18 @@ def diagnose(interface, target, publish):
     publish({'checks':checks,'stage':'Tracing route'})
     hops=[];reached=False
     for ttl in range(1,25):
+        if stop and stop.is_set():break
         replies=[];statuses=[]
         for _ in range(3):
+            if stop and stop.is_set():break
             status,latency,address=probe(target,source,ttl)
             statuses.append(status)
             if address and status in (0,11013): replies.append((address,latency,status))
         addresses=list(dict.fromkeys(item[0] for item in replies))
         reached=any(item[2]==0 and item[0]==target for item in replies)
-        hop={'ttl':ttl,'addresses':addresses,'sent':3,'received':len(replies),
-             'no_reply_percent':round(100*(3-len(replies))/3,1),
+        if not statuses:break
+        hop={'ttl':ttl,'addresses':addresses,'sent':len(statuses),'received':len(replies),
+             'no_reply_percent':round(100*(len(statuses)-len(replies))/len(statuses),1),
              'rtt_ms':round(sum(item[1] for item in replies)/len(replies),1) if replies else None,
              'role':'Destination' if reached else 'Router' if interface['gateway'] in addresses else 'Transit node' if addresses else 'No diagnostic reply',
              'statuses':statuses}
@@ -101,13 +121,14 @@ def diagnose(interface, target, publish):
     result={'checks':checks,'hops':hops,'reached':reached,'summary':conclusion(checks,hops,reached),
             'finished_at':datetime.now(timezone.utc).isoformat(),'stage':'Complete'}
     publish(result)
+    return result
 
 def text_report(job):
     lines=['NetHawk network diagnostics',f"Time: {job.get('started_at')}",
            f"Adapter: {job.get('name')} | Source: {job.get('source')} | Gateway: {job.get('gateway')}",
            f"Destination: {job.get('target')}",job.get('summary',job.get('stage','')),
            'RTT is round-trip to each responder, not the delay of an individual link.',
-           'Missing intermediate ICMP replies can be filtering/rate limiting. IP ownership and physical backbone are not identified.']
+           'Missing intermediate ICMP replies can be filtering/rate limiting. Registry ownership does not identify a physical backbone or failed equipment.']
     checks=job.get('checks',{})
     if checks:
         lines.append('Router: '+str(checks['gateway']))
@@ -115,4 +136,11 @@ def text_report(job):
         lines.append('DNS configured on adapter: '+str(checks['dns_configured']))
     for hop in job.get('hops',[]):
         lines.append(f"Hop {hop['ttl']}: {', '.join(hop['addresses']) or '*'} | RTT {hop['rtt_ms']} ms | No reply {hop['no_reply_percent']}% ({hop['received']}/{hop['sent']}) | {hop['role']}")
+    for address,identity in job.get('identities',{}).items():
+        for network in identity.get('networks',[]):lines.append(f"Network {address}: AS{network['asn']} {network['name']} | {network['url']}")
+    if job.get('edge'):lines.append('Cloudflare HTTPS edge: '+str(job['edge']))
+    if job.get('provider'):lines.append('Egress network (may be VPN/transit): '+str(job['provider']))
+    if job.get('aggregate'):lines.append('Long-test aggregate: '+str(job['aggregate']))
+    for sample in job.get('samples',[]):lines.append('Sample: '+str(sample))
+    lines.append('Physical data center is only reported where the service explicitly identifies its edge. Network names use RIPE registry/BGP data.')
     return '\n'.join(lines)
