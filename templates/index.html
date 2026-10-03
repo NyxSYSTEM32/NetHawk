@@ -291,7 +291,7 @@
       <div id="window-controls" class="window-controls" hidden aria-label="Window controls">
         <button type="button" aria-label="Minimize window" title="Minimize" onclick="windowAction('minimize')">−</button>
         <button type="button" aria-label="Maximize or restore window" title="Maximize / Restore" onclick="windowAction('toggle_maximize')">□</button>
-        <button class="window-close" type="button" aria-label="Close window" title="Close" onclick="windowAction('close')">×</button>
+        <button class="window-close" type="button" aria-label="Hide to tray" title="Hide to tray · monitoring continues" onclick="windowAction('close')">×</button>
       </div>
     </header>
 
@@ -395,6 +395,11 @@
     }
     el('settings-dialog').addEventListener('cancel', event => { event.preventDefault(); closeSettings(); });
     let windowClosing = false;
+    function restoreFromTray(settings = false) {
+      windowClosing = false;
+      document.body.classList.remove('app-closing');
+      if (settings && !el('settings-dialog').open) openSettings();
+    }
     function requestWindowClose() {
       if (windowClosing || !window.pywebview?.api) return;
       windowClosing = true;

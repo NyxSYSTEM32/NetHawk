@@ -1,1 +1,1 @@
-{"version": "2.1.1", "release_notes": "Fixed desktop TXT and JSON exports: Windows Save As dialog now opens."}
+{"version": "2.2.0", "release_notes": "Windows tray with Open, Settings and Exit; closing hides the window while monitoring continues. Temporary NH icon."}

@@ -9,7 +9,7 @@ if sys.stderr is None:
 import threading
 import webview
 from werkzeug.serving import make_server
-from app import app, init_monitors
+from app import app, init_monitors, resource_path
 
 
 class WindowControls:
@@ -19,6 +19,9 @@ class WindowControls:
         self._allow_close = False
         self._shape_lock = threading.Lock()
         self._shape_state = None
+        self._tray = None
+        self._close_generation = 0
+        self._lifecycle_lock = threading.RLock()
 
     def minimize(self):
         self._window.minimize()
@@ -30,21 +33,67 @@ class WindowControls:
             self._window.maximize()
 
     def close(self):
-        if self._allow_close:
+        with self._lifecycle_lock:
+            if self._allow_close:
+                return
+            self._close_generation += 1
+            if self._tray is not None:
+                self._window.hide()
+            else:
+                self._allow_close = True
+                self._window.destroy()
+
+    def _open(self, settings=False):
+        with self._lifecycle_lock:
+            if self._allow_close:
+                return
+            self._close_generation += 1
+            self._window.show()
+            self._window.restore()
+            self._window.evaluate_js('restoreFromTray(%s)' % ('true' if settings else 'false'))
+
+    def _exit(self):
+        with self._lifecycle_lock:
+            if self._allow_close:
+                return
+            self._allow_close = True
+            self._close_generation += 1
+            if self._tray is not None:
+                self._tray.stop()
+                self._tray = None
+            self._window.destroy()
+
+    def _start_tray(self):
+        if sys.platform != 'win32':
             return
-        self._allow_close = True
-        self._window.destroy()
+        from tray import Tray
+        tray = Tray(self._window, resource_path('assets/nethawk.ico'), self._open,
+                    lambda: self._open(settings=True), self._exit)
+        try:
+            tray.start()
+            self._tray = tray
+        except Exception:
+            # If the tray is unavailable, closing must still terminate the app.
+            try:
+                tray.stop()
+            except Exception:
+                pass
 
     def _on_closing(self):
         if self._allow_close:
             return
+        generation = self._close_generation
         def animate():
             try:
                 self._window.evaluate_js('requestWindowClose()')
             except Exception:
                 self.close()
         threading.Thread(target=animate, daemon=True).start()
-        fallback = threading.Timer(1.0, self.close)
+        def finish_if_pending():
+            with self._lifecycle_lock:
+                if self._close_generation == generation:
+                    self.close()
+        fallback = threading.Timer(1.0, finish_if_pending)
         fallback.daemon = True
         fallback.start()
         return False
@@ -91,8 +140,10 @@ def main():
     window.events.shown += controls._round_corners
     window.events.resized += controls._round_corners
     try:
-        webview.start()
+        webview.start(controls._start_tray, icon=resource_path('assets/nethawk.ico'))
     finally:
+        if controls._tray is not None:
+            controls._tray.stop()
         server.shutdown()
 
 

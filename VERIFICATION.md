@@ -67,3 +67,5 @@ Unit tests: 1-minute virtual-clock aggregation with 6 cycles and a simulated fai
 Packaged 2.1.0 restart: recovered the completed one-minute report with all six cycles, provider/edge metadata, and TXT/JSON exports. A fresh packaged lookup displayed Kyivstar's official website and Kyiv (KBP) Cloudflare edge. A five-minute run stopped after two cycles retained its samples and exports. Browser viewport 650x750 had no document overflow.
 
 2.1.1: identified WebView2 download cancellation while ALLOW_DOWNLOADS was false. Verified main enables downloads before webview.start and both log/report formats return nonempty attachment responses. Native Save As dialog interaction was not automated.
+
+2.2.0: verify_tray.py passed native NotifyIcon creation, menu/ICO loading and disposal; close-to-tray, restore/settings, explicit exit, tray-unavailable fallback, and stale close-timer checks. A live Windows pywebview test confirmed tray creation, hide/restore, and reopening Settings with the closing animation state cleared. Temporary NH ICO includes 16 through 256px sizes; both runtime asset and EXE resource are included in the build.

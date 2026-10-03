@@ -7,6 +7,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not create the Python environment. Use P
 $buildPython = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 & $buildPython -m pip install -r requirements.txt pyinstaller
 if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
-& $buildPython -m PyInstaller --noconfirm --clean --windowed --name NetHawk --hidden-import speedtest --add-data 'version.json;.' --add-data 'templates;templates' desktop_app.py
+& $buildPython -m PyInstaller --noconfirm --clean --windowed --name NetHawk --hidden-import speedtest --icon 'assets\nethawk.ico' --add-data 'assets;assets' --add-data 'version.json;.' --add-data 'templates;templates' desktop_app.py
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 Write-Host 'Ready: dist\NetHawk\NetHawk.exe'
